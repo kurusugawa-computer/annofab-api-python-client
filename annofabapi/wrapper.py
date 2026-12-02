@@ -14,7 +14,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import more_itertools
 import requests
@@ -119,6 +119,10 @@ _JOB_CONCURRENCY_LIMIT = {
     ProjectJobType.MOVE_PROJECT: set(ProjectJobType),
 }
 """同時に実行できないジョブを表しています。valueに指定されたジョブが1つ以上実行されている場合、keyに指定されたジョブは実行できません。"""
+
+
+class _DailyStatisticsFetcher(Protocol):
+    def __call__(self, *, query_params: dict[str, str]) -> list[dict[str, Any]]: ...
 
 
 class Wrapper:
@@ -1130,14 +1134,14 @@ class Wrapper:
 
     def _get_statistics_daily_xxx(
         self,
-        function: Callable[[dict[str, Any]], list[dict[str, Any]]],
+        function: _DailyStatisticsFetcher,
         dt_from_date: datetime.date,
         dt_to_date: datetime.date,
     ) -> list[dict[str, Any]]:
         """statistics daily apiの結果を、3ヶ月ごと（webapiの制約の都合）に再帰的に取得する。
 
         Args:
-            function (Callable): 実行する関数
+            function: クエリパラメータを受け取り、日次統計を取得する関数
             dt_from_date: 取得する期間の開始日
             dt_to_date: 取得する期間の終了日
 
@@ -1150,7 +1154,7 @@ class Wrapper:
         dt_tmp_to_date = min(dt_max_to_date, dt_to_date)
 
         query_params = {"from": str(dt_from_date), "to": str(dt_tmp_to_date)}
-        tmp_result: list[dict[str, Any]] = function(query_params)
+        tmp_result = function(query_params=query_params)
         results.extend(tmp_result)
 
         dt_tmp_from_date = dt_tmp_to_date + datetime.timedelta(days=1)

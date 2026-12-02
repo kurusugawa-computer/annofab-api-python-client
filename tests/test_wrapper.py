@@ -1,4 +1,5 @@
 import io
+import json
 import warnings
 from pathlib import Path
 from unittest.mock import patch
@@ -19,6 +20,29 @@ class TestWrapperUtils:
         assert Wrapper._get_mime_type("sample.jpg") == "image/jpeg"
         assert Wrapper._get_mime_type("sample.txt") == "text/plain"
         assert Wrapper._get_mime_type("sample") == "application/octet-stream"
+
+
+def test_get_account_daily_statistics_splits_period_and_combines_histories() -> None:
+    api = AnnofabApi(Pat("test-token"))
+    api.tokens = Pat("test-token")
+    wrapper = Wrapper(api)
+    histories = [{"date": "2026-01-01", "worktime": "PT1H"}, {"date": "2026-04-01", "worktime": "PT2H"}]
+    responses = []
+    for history in histories:
+        response = requests.Response()
+        response.status_code = 200
+        response.headers["Content-Type"] = "application/json"
+        response._content = json.dumps([{"account_id": "account-1", "histories": [history]}]).encode()
+        responses.append(response)
+
+    with patch.object(api.session, "request", side_effect=responses) as request:
+        result = wrapper.get_account_daily_statistics("project-1", from_date="2026-01-01", to_date="2026-04-02")
+
+    assert [call.kwargs["params"] for call in request.call_args_list] == [
+        {"from": "2026-01-01", "to": "2026-03-31"},
+        {"from": "2026-04-01", "to": "2026-04-02"},
+    ]
+    assert result == [{"account_id": "account-1", "histories": histories}]
 
 
 @pytest.mark.parametrize("use_deprecated_name", [False, True])
